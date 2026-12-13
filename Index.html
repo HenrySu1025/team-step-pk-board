@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>團隊步數紀錄與 PK 看板系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Noto Sans TC', sans-serif; background-color: #0f172a; color: #f8fafc; }
+    [v-cloak] { display: none; }
+    .glass-card { background: rgba(30, 41, 59, 0.78); backdrop-filter: blur(12px); border: 1px solid rgba(148, 163, 184, 0.16); }
+    .tab-active { background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35); }
+    .podium-1 { background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(30, 41, 59, 0.92)); border: 1px solid rgba(251, 191, 36, 0.55); box-shadow: 0 0 20px rgba(245, 158, 11, 0.15); }
+    .podium-2 { background: linear-gradient(135deg, rgba(148, 163, 184, 0.14), rgba(30, 41, 59, 0.92)); border: 1px solid rgba(203, 213, 225, 0.45); }
+    .podium-3 { background: linear-gradient(135deg, rgba(217, 119, 6, 0.14), rgba(30, 41, 59, 0.92)); border: 1px solid rgba(217, 119, 6, 0.45); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+<div id="app" v-cloak>
+
+  <!-- ==================== 登入 / 註冊畫面 ==================== -->
+  <div v-if="!isLoggedIn" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950">
+    <div class="w-full max-w-md glass-card rounded-2xl p-6 sm:p-8 shadow-2xl space-y-5">
+      <div class="text-center space-y-1">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-400/30 text-3xl mb-2">🏃</div>
+        <h1 class="text-2xl font-black tracking-tight text-white">團隊步數 PK 看板</h1>
+        <p class="text-xs text-slate-400">Daily Step Challenge & Team Leaderboard</p>
+      </div>
+
+      <!-- 帳號規則調整公告 -->
+      <div class="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3.5 py-2.5 text-xs text-amber-200 leading-relaxed">
+        <span class="font-bold text-amber-300">📢 登入帳號規則調整：</span>
+        已取消 Email 格式帳號登入。曾以 Email 註冊的夥伴，請直接輸入 <span class="font-mono font-bold text-white">@</span> 前面的文字即可（例：<span class="font-mono text-amber-100">henry@company.com</span> 請輸入 <span class="font-mono font-bold text-white">henry</span>）。
+      </div>
+
+      <!-- 模式切換 -->
+      <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-900/80 border border-slate-700/60">
+        <button @click="authMode = 'login'; authError = ''"
+                :class="authMode === 'login' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                class="py-2 rounded-lg text-sm font-bold transition">會員登入</button>
+        <button @click="authMode = 'register'; authError = ''"
+                :class="authMode === 'register' ? 'bg-emerald-600 text-white shadow' : 'text-slate-400 hover:text-white'"
+                class="py-2 rounded-lg text-sm font-bold transition">註冊新帳號</button>
+      </div>
+
+      <div v-if="authError" class="rounded-xl bg-rose-500/15 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200 font-medium">
+        ⚠️ {{ authError }}
+      </div>
+
+      <!-- 登入表單 -->
+      <form v-if="authMode === 'login'" @submit.prevent="handleLogin" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">帳號 ID（免填 @ 後綴）</label>
+          <input v-model.trim="loginForm.accountId" type="text" required
+                 placeholder="請輸入帳號（如曾用 Email 註冊請填 @ 前文字）"
+                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">密碼</label>
+          <input v-model="loginForm.password" type="password" required placeholder="請輸入密碼"
+                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+        </div>
+        <button type="submit" :disabled="authLoading"
+                class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition">
+          {{ authLoading ? '驗證登入中...' : '立即登入' }}
+        </button>
+        <p class="text-[11px] text-slate-400 text-center">
+          忘記密碼？請聯繫系統管理員於後台協助重置密碼。
+        </p>
+      </form>
+
+      <!-- 註冊表單 -->
+      <form v-else @submit.prevent="handleRegister" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">帳號 ID（請勿含 @ 符號）</label>
+          <input v-model.trim="registerForm.accountId" type="text" required placeholder="例如：henrysu（英文、數字、._-）"
+                 class="w-full px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">姓名 / 暱稱</label>
+            <input v-model.trim="registerForm.userName" type="text" required placeholder="王小明"
+                   class="w-full px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">部門 / 單位</label>
+            <input v-model.trim="registerForm.department" type="text" placeholder="研發部"
+                   class="w-full px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">密碼（至少 4 碼）</label>
+            <input v-model="registerForm.password" type="password" required minlength="4" placeholder="設定密碼"
+                   class="w-full px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">預設每日目標</label>
+            <input v-model.number="registerForm.dailyGoal" type="number" min="1000" step="500"
+                   class="w-full px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+          </div>
+        </div>
+        <button type="submit" :disabled="authLoading"
+                class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-emerald-600/25 transition">
+          {{ authLoading ? '建立帳號中...' : '註冊並進入看板' }}
+        </button>
+      </form>
+
+      <div class="text-center pt-1">
+        <button @click="showGuideModal = true" class="text-xs text-emerald-400 hover:text-emerald-300 underline underline-offset-4">
+          📖 新手使用說明導引
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 主系統介面 ==================== -->
+  <div v-else class="min-h-screen flex flex-col">
+    <!-- 頂部導覽列 -->
+    <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-slate-800">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <!-- 左側：品牌與活動切換 -->
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-2">
+            <span class="text-2xl">🏃</span>
+            <div>
+              <h1 class="text-base sm:text-lg font-black text-white leading-tight">團隊步數 PK 看板</h1>
+              <p class="text-[11px] text-slate-400">{{ todayStr }} · 每日共享打卡</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <select v-model="selectedEventId" @change="loadDashboard(selectedEventId)"
+                    class="max-w-[240px] sm:max-w-xs px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs sm:text-sm text-white font-medium focus:outline-none focus:border-emerald-500">
+              <option v-if="events.length === 0" value="">尚無可檢視活動</option>
+              <option v-for="ev in events" :key="ev.eventId" :value="ev.eventId">
+                {{ ev.dropdownLabel }}
+              </option>
+            </select>
+            <button @click="openCreateEventModal"
+                    class="px-2.5 py-1.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-xs font-bold transition whitespace-nowrap">
+              ＋ 發起活動
+            </button>
+          </div>
+        </div>
+
+        <!-- 右側：功能與個人設定 -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <button @click="showReleaseModal = true"
+                  class="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/30 text-indigo-300 text-xs font-bold transition">
+            ✨ {{ currentAppVersion }}
+          </button>
+          <button @click="showGuideModal = true"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+            📖 說明
+          </button>
+          <button @click="openProfileModal"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-300 text-xs font-bold transition">
+            👤 {{ currentUser.userName }}
+          </button>
+          <button @click="loadDashboard(selectedEventId)" :disabled="loadingData"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+            {{ loadingData ? '...' : '🔄' }}
+          </button>
+          <button @click="logout" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-xs font-bold transition">
+            登出
+          </button>
+        </div>
+      </div>
+
+      <!-- 頁籤列 -->
+      <div class="max-w-7xl mx-auto px-4 pb-2.5 flex items-center gap-2 overflow-x-auto">
+        <button @click="activeTab = 'leaderboard'"
+                :class="activeTab === 'leaderboard' ? 'tab-active' : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800'"
+                class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition">
+          🏆 PK 排行榜與進度
+        </button>
+        <button @click="activeTab = 'checkin'"
+                :class="activeTab === 'checkin' ? 'tab-active' : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800'"
+                class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition">
+          👟 步數打卡與個人紀錄
+        </button>
+        <button @click="activeTab = 'daily'"
+                :class="activeTab === 'daily' ? 'tab-active' : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800'"
+                class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition">
+          📅 每日達成與明細
+        </button>
+        <button v-if="canManageActiveRoster || currentUser.role === 'ADMIN' || pendingEvents.length > 0"
+                @click="activeTab = 'manage'"
+                :class="activeTab === 'manage' ? 'tab-active' : 'bg-slate-800/70 text-slate-300 hover:bg-slate-800'"
+                class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition flex items-center gap-1.5">
+          ⚙️ 活動與後台管理
+          <span v-if="currentUser.role === 'ADMIN' && pendingEvents.length > 0"
+                class="px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black">
+            {{ pendingEvents.length }}
+          </span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 全域提示訊息條 -->
+    <div v-if="globalNotice.text" class="max-w-7xl w-full mx-auto px-4 pt-4">
+      <div :class="globalNotice.type === 'error' ? 'bg-rose-500/15 border-rose-500/40 text-rose-200' : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'"
+           class="rounded-xl border px-4 py-2.5 text-xs sm:text-sm flex items-center justify-between gap-3">
+        <span>{{ globalNotice.text }}</span>
+        <button @click="globalNotice.text = ''" class="text-xs opacity-70 hover:opacity-100">✕</button>
+      </div>
+    </div>
+
+    <!-- 主內容區 -->
+    <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+
+      <!-- 當前活動資訊橫幅（含活動備註顯示） -->
+      <section v-if="activeEvent && activeTab !== 'checkin'" class="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-bold"
+                    :class="activeEvent.visibility === 'PRIVATE' ? 'bg-purple-500/20 text-purple-300 border border-purple-400/30' : 'bg-sky-500/20 text-sky-300 border border-sky-400/30'">
+                {{ activeEvent.visibility === 'PRIVATE' ? '🔒 私人活動' : '🌐 公開活動' }}
+              </span>
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-700/80 text-slate-200">
+                {{ activeEvent.eventType === 'TEAM' ? '👥 團隊分組賽' : '🏃 個人挑戰賽' }}
+              </span>
+              <span v-if="activeEvent.isEnded" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-600 text-slate-200">
+                已結束
+              </span>
+              <span v-else class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300">
+                進行中
+              </span>
+            </div>
+            <h2 class="text-lg sm:text-xl font-black text-white">{{ activeEvent.eventName }}</h2>
+            <p class="text-xs text-slate-400">
+              期間：{{ activeEvent.startDate }} ~ {{ activeEvent.endDate }} · 每日達標門檻：<span class="text-emerald-400 font-bold">{{ activeEvent.targetSteps.toLocaleString() }}</span> 步 · 參與人數：{{ eventSummary ? eventSummary.totalMembers : 0 }} 人
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <template v-if="activeEvent.isJoined">
+              <span class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
+                ✅ 已參加（{{ activeEvent.myTeam || '個人' }}）
+              </span>
+            </template>
+            <template v-else-if="!activeEvent.isEnded && activeEvent.visibility === 'PUBLIC'">
+              <select v-if="activeEvent.eventType === 'TEAM' && activeEvent.teamsList.length > 0"
+                      v-model="joinTeamChoice"
+                      class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+                <option v-for="t in activeEvent.teamsList" :key="t" :value="t">{{ t }}</option>
+              </select>
+              <button @click="handleJoinActiveEvent" :disabled="actionLoading"
+                      class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow transition">
+                {{ actionLoading ? '加入中...' : '＋ 立即加入此活動' }}
+              </button>
+            </template>
+            <template v-else-if="activeEvent.visibility === 'PRIVATE' && !activeEvent.isJoined">
+              <span class="text-xs text-slate-400">私人活動僅由建立者新增參與者</span>
+            </template>
+          </div>
+        </div>
+
+        <div v-if="activeEvent.eventNote" class="rounded-xl bg-slate-900/70 border border-slate-700/60 px-3.5 py-2.5 text-xs text-slate-300 flex items-start gap-2">
+          <span class="text-amber-400 shrink-0">📌 活動備註：</span>
+          <span class="leading-relaxed whitespace-pre-line">{{ activeEvent.eventNote }}</span>
+        </div>
+      </section>
+
+      <!-- ==================== 分頁 1：PK 排行榜 ==================== -->
+      <section v-if="activeTab === 'leaderboard'" class="space-y-5">
+        <div v-if="!activeEvent" class="glass-card rounded-2xl p-10 text-center space-y-3">
+          <div class="text-4xl">📭</div>
+          <p class="text-slate-300 font-bold">目前沒有進行中或近 10 天內的活動</p>
+          <p class="text-xs text-slate-400">您可以點擊上方「＋ 發起活動」建立新挑戰，或切換至「步數打卡」先記錄每日步數。</p>
+        </div>
+
+        <template v-else>
+          <!-- KPI 概覽卡 -->
+          <div v-if="eventSummary" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="glass-card rounded-2xl p-4">
+              <div class="text-xs text-slate-400">活動累積總步數</div>
+              <div class="text-xl sm:text-2xl font-black text-emerald-400 mt-1">{{ eventSummary.totalSteps.toLocaleString() }}</div>
+              <div class="text-[11px] text-slate-500 mt-1">共 {{ eventSummary.totalCheckins }} 筆打卡紀錄</div>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <div class="text-xs text-slate-400">今日已打卡人數</div>
+              <div class="text-xl sm:text-2xl font-black text-sky-400 mt-1">{{ eventSummary.todayCheckedCount }} / {{ eventSummary.totalMembers }}</div>
+              <div class="text-[11px] text-slate-500 mt-1">今日達標：{{ eventSummary.todayAchievedCount }} 人 ({{ eventSummary.todayCompletionRate }}%)</div>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <div class="text-xs text-slate-400">活動進行天數</div>
+              <div class="text-xl sm:text-2xl font-black text-white mt-1">第 {{ eventSummary.elapsedDays }} / {{ eventSummary.totalEventDays }} 天</div>
+              <div class="text-[11px] text-slate-500 mt-1">總目標門檻：{{ eventSummary.eventGoalCumulative.toLocaleString() }} 步</div>
+            </div>
+            <div class="glass-card rounded-2xl p-4">
+              <div class="text-xs text-slate-400">我的今日步數（共享）</div>
+              <div class="text-xl sm:text-2xl font-black text-amber-400 mt-1">
+                {{ myTodayRecord ? myTodayRecord.steps.toLocaleString() : '尚未打卡' }}
+              </div>
+              <button @click="activeTab = 'checkin'" class="text-[11px] text-emerald-400 hover:underline mt-1">
+                前往打卡 / 查看紀錄 →
+              </button>
+            </div>
+          </div>
+
+          <!-- 團隊分組排行 -->
+          <div v-if="activeEvent.eventType === 'TEAM' && teamLeaderboard.length > 0" class="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm sm:text-base font-black text-white flex items-center gap-2">👥 團隊分組 PK 榜</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div v-for="tm in teamLeaderboard" :key="tm.teamName"
+                   class="rounded-xl bg-slate-900/80 border border-slate-700/70 p-3.5 flex items-center justify-between">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-black flex items-center justify-center">
+                      {{ tm.rank }}
+                    </span>
+                    <span class="font-bold text-white text-sm">{{ tm.teamName }}</span>
+                    <span class="text-[11px] text-slate-400">({{ tm.memberCount }}人)</span>
+                  </div>
+                  <div class="text-[11px] text-slate-400 mt-1.5">
+                    人均累積：{{ tm.avgStepsPerMember.toLocaleString() }} 步 · 今日達標 {{ tm.achievedMembersToday }}/{{ tm.memberCount }}
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-base font-black text-emerald-400">{{ tm.totalSteps.toLocaleString() }}</div>
+                  <div class="text-[10px] text-slate-500">總步數</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 個人排行榜（手機版 PK 卡片流 + 桌面版寬鬆表格） -->
+          <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <h3 class="text-sm sm:text-base font-black text-white">🏅 個人步數 PK 排行榜與達標狀況</h3>
+              <div class="flex flex-wrap items-center gap-2">
+                <button @click="leaderboardFilter = 'all'"
+                        :class="leaderboardFilter === 'all' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'"
+                        class="px-3 py-1 rounded-lg text-xs font-bold transition">全部 ({{ memberLeaderboard.length }})</button>
+                <button @click="leaderboardFilter = 'achieved'"
+                        :class="leaderboardFilter === 'achieved' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'"
+                        class="px-3 py-1 rounded-lg text-xs font-bold transition">今日已達標</button>
+                <button @click="leaderboardFilter = 'pending'"
+                        :class="leaderboardFilter === 'pending' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-300'"
+                        class="px-3 py-1 rounded-lg text-xs font-bold transition">今日未達標</button>
+              </div>
+            </div>
+
+            <!-- 手機版：激烈 PK 戰況卡片流 -->
+            <div class="space-y-3 md:hidden">
+              <div v-for="m in filteredLeaderboard" :key="'mob-' + m.accountId"
+                   :class="[
+                     m.rank === 1 ? 'podium-1' : (m.rank === 2 ? 'podium-2' : (m.rank === 3 ? 'podium-3' : 'bg-slate-900/80 border border-slate-700/70')),
+                     m.accountId.toLowerCase() === currentUser.accountId.toLowerCase() ? 'ring-2 ring-emerald-400/80' : ''
+                   ]"
+                   class="rounded-2xl p-4 space-y-3 transition">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl flex items-center justify-center font-black text-base shrink-0"
+                         :class="m.rank <= 3 ? 'bg-slate-950/60' : 'bg-slate-800 text-slate-300 text-xs'">
+                      <span v-if="m.rank === 1">🥇</span>
+                      <span v-else-if="m.rank === 2">🥈</span>
+                      <span v-else-if="m.rank === 3">🥉</span>
+                      <span v-else>#{{ m.rank }}</span>
+                    </div>
+                    <div>
+                      <div class="font-black text-white text-sm flex items-center gap-1.5">
+                        {{ m.userName }}
+                        <span v-if="m.accountId.toLowerCase() === currentUser.accountId.toLowerCase()"
+                              class="px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 text-[10px]">我</span>
+                      </div>
+                      <div class="text-[11px] text-slate-400">{{ m.department }} · {{ m.teamName }}</div>
+                    </div>
+                  </div>
+                  <span v-if="m.todayAchieved" class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold shrink-0">
+                    ✅ 今日達標
+                  </span>
+                  <span v-else-if="m.todaySteps > 0" class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold shrink-0">
+                    👟 已打卡
+                  </span>
+                  <span v-else class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 text-[11px] shrink-0">
+                    尚未打卡
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 bg-slate-950/50 rounded-xl p-3">
+                  <div>
+                    <div class="text-[10px] text-slate-400">累積總步數</div>
+                    <div class="text-xl font-black text-white font-mono leading-tight">{{ m.totalSteps.toLocaleString() }}</div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-[10px] text-slate-400">今日步數</div>
+                    <div class="text-lg font-black font-mono leading-tight" :class="m.todayAchieved ? 'text-emerald-400' : 'text-amber-300'">
+                      {{ m.todaySteps.toLocaleString() }}
+                    </div>
+                  </div>
+                  <div class="col-span-2 space-y-1">
+                    <div class="flex items-center justify-between text-[11px]">
+                      <span class="text-amber-300 font-medium">🔥 {{ m.rankGapText }}</span>
+                      <span class="font-mono font-bold text-emerald-300">總目標 {{ m.achievementRate }}%</span>
+                    </div>
+                    <div class="h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div class="h-full rounded-full transition-all duration-500"
+                           :class="m.rank === 1 ? 'bg-gradient-to-r from-amber-400 to-yellow-300' : 'bg-gradient-to-r from-emerald-500 to-teal-400'"
+                           :style="{ width: Math.min(100, m.achievementRate) + '%' }"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between text-xs pt-0.5">
+                  <div class="flex items-center gap-3 text-slate-300">
+                    <span>日均 <strong class="text-white font-mono">{{ m.eventAvgSteps.toLocaleString() }}</strong></span>
+                    <span>達標 <strong class="text-emerald-400 font-mono">{{ m.achievedDays }}/{{ m.elapsedDays }}</strong> 天</span>
+                  </div>
+                  <button @click="openMemberHistory(m)"
+                          class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold text-xs">
+                    明細 →
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 桌面版：寬鬆明細表格 -->
+            <div class="hidden md:block overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr class="border-b border-slate-700/80 text-slate-400 text-xs">
+                    <th class="py-3 px-3">排名</th>
+                    <th class="py-3 px-3">成員</th>
+                    <th class="py-3 px-3">組別</th>
+                    <th class="py-3 px-3 text-right">今日步數</th>
+                    <th class="py-3 px-3 text-right">累積步數</th>
+                    <th class="py-3 px-3 text-right">活動日均</th>
+                    <th class="py-3 px-3 text-center">達標/進行天數</th>
+                    <th class="py-3 px-3">總達標率與名次差距</th>
+                    <th class="py-3 px-3 text-center">狀態</th>
+                    <th class="py-3 px-3 text-right">明細</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/80">
+                  <tr v-for="m in filteredLeaderboard" :key="'desk-' + m.accountId"
+                      :class="m.accountId.toLowerCase() === currentUser.accountId.toLowerCase() ? 'bg-emerald-500/10' : 'hover:bg-slate-800/40'">
+                    <td class="py-3.5 px-3 font-black">
+                      <span v-if="m.rank === 1" class="text-lg">🥇</span>
+                      <span v-else-if="m.rank === 2" class="text-lg">🥈</span>
+                      <span v-else-if="m.rank === 3" class="text-lg">🥉</span>
+                      <span v-else class="text-slate-400">#{{ m.rank }}</span>
+                    </td>
+                    <td class="py-3.5 px-3">
+                      <div class="font-bold text-white">{{ m.userName }}</div>
+                      <div class="text-[11px] text-slate-400">{{ m.department }}</div>
+                    </td>
+                    <td class="py-3.5 px-3 text-slate-300 text-xs">{{ m.teamName }}</td>
+                    <td class="py-3.5 px-3 text-right font-mono font-bold"
+                        :class="m.todayAchieved ? 'text-emerald-400' : 'text-slate-300'">
+                      {{ m.todaySteps.toLocaleString() }}
+                    </td>
+                    <td class="py-3.5 px-3 text-right font-mono font-black text-white">
+                      {{ m.totalSteps.toLocaleString() }}
+                    </td>
+                    <td class="py-3.5 px-3 text-right font-mono text-sky-300 font-bold">
+                      {{ m.eventAvgSteps.toLocaleString() }}
+                    </td>
+                    <td class="py-3.5 px-3 text-center font-mono font-bold text-emerald-300">
+                      {{ m.achievedDays }} / {{ m.elapsedDays }} 天
+                    </td>
+                    <td class="py-3.5 px-3 min-w-[165px]">
+                      <div class="flex items-center gap-2">
+                        <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                          <div class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
+                               :style="{ width: Math.min(100, m.achievementRate) + '%' }"></div>
+                        </div>
+                        <span class="text-[11px] text-slate-300 font-mono">{{ m.achievementRate }}%</span>
+                      </div>
+                      <div class="text-[10px] text-amber-300/90 mt-1">{{ m.rankGapText }}</div>
+                    </td>
+                    <td class="py-3.5 px-3 text-center">
+                      <span v-if="m.todayAchieved" class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">
+                        今日達標
+                      </span>
+                      <span v-else-if="m.todaySteps > 0" class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-bold">
+                        已打卡
+                      </span>
+                      <span v-else class="px-2.5 py-0.5 rounded-full bg-slate-700 text-slate-400 text-[11px]">
+                        未打卡
+                      </span>
+                    </td>
+                    <td class="py-3.5 px-3 text-right">
+                      <button @click="openMemberHistory(m)"
+                              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-sky-300 font-medium">
+                        查看
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </template>
+      </section>
+
+      <!-- ==================== 分頁 2：步數打卡與個人紀錄 ==================== -->
+      <section v-if="activeTab === 'checkin'" class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 class="text-lg font-black text-white">👟 每日步數打卡（跨活動共享）</h2>
+            <p class="text-xs text-slate-400 mt-1">
+              同一天只需上傳一次步數，系統會自動套用至您已參加的所有活動中。送出完成後將自動跳回排行榜。
+            </p>
+          </div>
+
+          <div v-if="checkinError" class="rounded-xl bg-rose-500/15 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200">
+            ⚠️ {{ checkinError }}
+          </div>
+
+          <form @submit.prevent="handleSubmitSteps" class="space-y-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">打卡日期</label>
+              <input v-model="checkinForm.recordDate" type="date" required
+                     class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">當日總步數</label>
+              <input v-model.number="checkinForm.steps" type="number" min="0" max="200000" required placeholder="例如：10500"
+                     class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-base font-bold text-emerald-400 focus:outline-none focus:border-emerald-500">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">佐證截圖（選填，自動壓縮）</label>
+              <input type="file" accept="image/*" @change="handleFileChange"
+                     class="w-full text-xs text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-emerald-300 file:font-bold hover:file:bg-slate-700">
+              <div v-if="checkinForm.previewUrl" class="mt-3 relative inline-block">
+                <img :src="checkinForm.previewUrl" class="max-h-40 rounded-xl border border-slate-700 shadow-lg">
+                <button type="button" @click="clearCheckinImage"
+                        class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-rose-600 text-white text-xs font-bold shadow">✕</button>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">備註 / 心得（選填）</label>
+              <input v-model.trim="checkinForm.note" type="text" placeholder="例如：下班後河濱慢跑"
+                     class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white focus:outline-none focus:border-emerald-500">
+            </div>
+            <button type="submit" :disabled="submittingSteps"
+                    class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-sm shadow-lg shadow-emerald-600/25 transition">
+              {{ submittingSteps ? '上傳與同步中...' : '送出每日步數打卡' }}
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-black text-white">📋 我的歷史步數打卡紀錄</h3>
+              <p class="text-xs text-slate-400">可檢視個人打卡歷史，若填寫有誤請先刪除該日紀錄再重新打卡（共 {{ myAllStepLogs.length }} 筆）</p>
+            </div>
+          </div>
+
+          <div v-if="myAllStepLogs.length === 0" class="py-12 text-center text-slate-400 text-sm">
+            尚無任何打卡紀錄，快完成您的第一筆步數打卡吧！
+          </div>
+
+          <div v-else class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+            <div v-for="log in myAllStepLogs" :key="log.logId"
+                 class="rounded-xl bg-slate-900/80 border border-slate-700/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2.5">
+                  <span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-200 font-mono text-xs font-bold">{{ log.date }}</span>
+                  <span class="text-base font-black text-emerald-400 font-mono">{{ log.steps.toLocaleString() }} 步</span>
+                  <a v-if="log.imageUrl" :href="log.imageUrl" target="_blank"
+                     class="text-[11px] text-sky-400 hover:underline">🖼️ 截圖</a>
+                </div>
+                <p v-if="log.note" class="text-xs text-slate-400">備註：{{ log.note }}</p>
+                <p class="text-[10px] text-slate-500">上傳時間：{{ log.timestamp }}</p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button @click="openDeleteLogModal(log)"
+                        class="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/30 text-rose-300 text-xs font-bold transition">
+                  🗑️ 刪除
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 分頁 3：每日達成與明細 ==================== -->
+      <section v-if="activeTab === 'daily'" class="space-y-4">
+        <div v-if="!activeEvent" class="glass-card rounded-2xl p-8 text-center text-slate-400 text-sm">
+          請先選擇一個活動以查看每日達成明細。
+        </div>
+        <div v-else class="glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h3 class="text-base font-black text-white">📅 {{ activeEvent.eventName }} - 每日打卡快照</h3>
+            <input v-model="snapshotDateFilter" type="date"
+                   class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+          </div>
+
+          <div v-if="filteredSnapshots.length === 0" class="py-10 text-center text-slate-400 text-sm">
+            此期間尚無成員打卡紀錄。
+          </div>
+
+          <div v-for="day in filteredSnapshots" :key="day.date" class="rounded-xl bg-slate-900/70 border border-slate-800 p-4 space-y-3">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+              <span class="font-mono font-bold text-emerald-400 text-sm">{{ day.date }}</span>
+              <span class="text-xs text-slate-400">共 {{ day.entries.length }} 人打卡</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              <div v-for="entry in day.entries" :key="entry.logId"
+                   class="rounded-lg bg-slate-800/70 px-3 py-2 flex items-center justify-between text-xs">
+                <div>
+                  <div class="font-bold text-white">{{ entry.userName }} <span class="text-slate-400 font-normal">({{ entry.teamName }})</span></div>
+                  <div v-if="entry.note" class="text-[11px] text-slate-400 truncate max-w-[180px]">{{ entry.note }}</div>
+                </div>
+                <div class="text-right">
+                  <div class="font-mono font-black" :class="entry.achieved ? 'text-emerald-400' : 'text-amber-300'">
+                    {{ entry.steps.toLocaleString() }}
+                  </div>
+                  <div class="text-[10px]" :class="entry.achieved ? 'text-emerald-500' : 'text-slate-500'">
+                    {{ entry.achieved ? '已達標' : '未達標' }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 分頁 4：活動與後台管理 ==================== -->
+      <section v-if="activeTab === 'manage'" class="space-y-5">
+
+        <!-- 1. 待審批活動（管理員） -->
+        <div v-if="currentUser.role === 'ADMIN' && pendingEvents.length > 0" class="glass-card rounded-2xl p-5 space-y-3 border-amber-500/40">
+          <h3 class="text-base font-black text-amber-300">🛡️ 待審批活動申請 ({{ pendingEvents.length }})</h3>
+          <div class="space-y-2.5">
+            <div v-for="pe in pendingEvents" :key="pe.eventId"
+                 class="rounded-xl bg-slate-900/80 border border-slate-700 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-white text-sm">
+                  {{ pe.eventName }}
+                  <span class="ml-2 text-xs text-slate-400">({{ pe.visibility === 'PRIVATE' ? '私人' : '公開' }} · {{ pe.eventType === 'TEAM' ? '團隊' : '個人' }})</span>
+                </div>
+                <div class="text-xs text-slate-400 mt-0.5">
+                  申請人：{{ pe.creatorId }} · 期間：{{ pe.startDate }} ~ {{ pe.endDate }} · 目標：{{ pe.targetSteps.toLocaleString() }} 步/日
+                </div>
+                <div v-if="pe.eventNote" class="text-xs text-amber-200/80 mt-1">備註：{{ pe.eventNote }}</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button @click="handleApproveEvent(pe.eventId, 'APPROVE')" :disabled="actionLoading"
+                        class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+                  核准啟用
+                </button>
+                <button @click="handleApproveEvent(pe.eventId, 'REJECT')" :disabled="actionLoading"
+                        class="px-3 py-1.5 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-bold">
+                  退回
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 當前活動資訊與目標設定 -->
+        <div v-if="activeEvent && canManageActiveRoster" class="glass-card rounded-2xl p-5 space-y-4">
+          <div>
+            <h3 class="text-base font-black text-white">📝 活動資訊、目標與備註設定</h3>
+            <p class="text-xs text-slate-400">建立者與管理員可在此修改活動名稱、調整每日達標目標，並編寫顯示於活動頁面的備註說明。</p>
+          </div>
+          <form @submit.prevent="handleUpdateEventDetails" class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+            <div class="sm:col-span-7">
+              <label class="block text-[11px] text-slate-400 mb-1">活動名稱</label>
+              <input v-model.trim="editEventForm.eventName" type="text" required
+                     class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white">
+            </div>
+            <div class="sm:col-span-5">
+              <label class="block text-[11px] text-slate-400 mb-1">每日達標目標（步）</label>
+              <input v-model.number="editEventForm.targetSteps" type="number" min="1000" max="100000" step="500" required
+                     class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-emerald-400 font-bold">
+            </div>
+            <div class="sm:col-span-12">
+              <label class="block text-[11px] text-slate-400 mb-1">活動備註（規則、獎勵或集合提醒等）</label>
+              <textarea v-model.trim="editEventForm.eventNote" rows="2" placeholder="輸入活動備註，將顯示於排行榜上方活動資訊區..."
+                        class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs sm:text-sm text-white"></textarea>
+            </div>
+            <div class="sm:col-span-12 flex justify-end">
+              <button type="submit" :disabled="actionLoading"
+                      class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold">
+                {{ actionLoading ? '儲存中...' : '💾 儲存活動設定' }}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <!-- 3. 當前活動參與名單管理 -->
+        <div v-if="activeEvent && canManageActiveRoster" class="glass-card rounded-2xl p-5 space-y-4">
+          <div>
+            <h3 class="text-base font-black text-white">👥 參與名單管理：{{ activeEvent.eventName }}</h3>
+            <p class="text-xs text-slate-400">建立者與管理員可在此直接新增參與者、調整分組，或將成員移出名單。</p>
+          </div>
+
+          <form @submit.prevent="handleAddRosterMember" class="flex flex-wrap items-end gap-2.5 bg-slate-900/60 p-3.5 rounded-xl border border-slate-800">
+            <div class="flex-1 min-w-[180px]">
+              <label class="block text-[11px] text-slate-400 mb-1">選擇或輸入帳號</label>
+              <select v-if="allUsers.length > 0" v-model="rosterForm.accountId"
+                      class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+                <option value="">-- 請選擇成員 --</option>
+                <option v-for="u in allUsers" :key="u.accountId" :value="u.accountId">
+                  {{ u.userName }} ({{ u.accountId }} / {{ u.department }})
+                </option>
+              </select>
+              <input v-else v-model.trim="rosterForm.accountId" type="text" placeholder="輸入使用者帳號"
+                     class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+            </div>
+            <div class="w-36">
+              <label class="block text-[11px] text-slate-400 mb-1">組別名稱</label>
+              <input v-model.trim="rosterForm.teamName" type="text" placeholder="個人 或 組別名"
+                     class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white">
+            </div>
+            <button type="submit" :disabled="actionLoading || !rosterForm.accountId"
+                    class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold">
+              ＋ 新增 / 更新組別
+            </button>
+          </form>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div v-for="rm in activeEventRoster" :key="rm.accountId"
+                 class="rounded-xl bg-slate-900/80 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">{{ rm.userName }} <span class="text-slate-400 font-normal">({{ rm.accountId }})</span></div>
+                <div class="text-[11px] text-emerald-400">組別：{{ rm.teamName }}</div>
+              </div>
+              <button @click="handleRemoveRosterMember(rm.accountId)" :disabled="actionLoading"
+                      class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-xs font-bold">
+                移除
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. 管理員專屬：帳號管理（含重置密碼） -->
+        <div v-if="currentUser.role === 'ADMIN'" class="glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-black text-white">👤 管理者後台：帳號管理 ({{ allUsers.length }})</h3>
+              <p class="text-xs text-slate-400">可管理所有註冊成員的權限、帳號啟用狀態，或協助忘記密碼的成員重置臨時密碼。</p>
+            </div>
+            <input v-model.trim="userSearchQuery" type="text" placeholder="搜尋帳號、姓名或部門..."
+                   class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white w-full sm:w-60">
+          </div>
+
+          <div class="overflow-x-auto max-h-96 overflow-y-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-900 text-slate-400 border-b border-slate-700">
+                <tr>
+                  <th class="py-2.5 px-3">帳號 ID</th>
+                  <th class="py-2.5 px-3">姓名 / 暱稱</th>
+                  <th class="py-2.5 px-3">部門</th>
+                  <th class="py-2.5 px-3">權限</th>
+                  <th class="py-2.5 px-3">狀態</th>
+                  <th class="py-2.5 px-3 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800">
+                <tr v-for="u in filteredAdminUsers" :key="u.accountId" class="hover:bg-slate-800/40">
+                  <td class="py-2.5 px-3 font-mono text-slate-200">{{ u.accountId }}</td>
+                  <td class="py-2.5 px-3 font-bold text-white">{{ u.userName }}</td>
+                  <td class="py-2.5 px-3 text-slate-300">{{ u.department }}</td>
+                  <td class="py-2.5 px-3">
+                    <span :class="u.role === 'ADMIN' ? 'bg-indigo-500/20 text-indigo-300' : 'bg-slate-700 text-slate-300'"
+                          class="px-2 py-0.5 rounded font-bold">{{ u.role }}</span>
+                  </td>
+                  <td class="py-2.5 px-3">
+                    <span :class="u.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'"
+                          class="px-2 py-0.5 rounded font-bold">{{ u.status === 'ACTIVE' ? '啟用中' : '已停用' }}</span>
+                  </td>
+                  <td class="py-2.5 px-3 text-right space-x-1.5 whitespace-nowrap">
+                    <button @click="openResetPwdModal(u)"
+                            :disabled="actionLoading"
+                            class="px-2 py-1 rounded bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 font-bold">
+                      🔑 重置密碼
+                    </button>
+                    <button @click="handleAdminUpdateUser(u.accountId, { role: u.role === 'ADMIN' ? 'USER' : 'ADMIN' })"
+                            :disabled="actionLoading"
+                            class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold">
+                      {{ u.role === 'ADMIN' ? '降為一般' : '設為管理員' }}
+                    </button>
+                    <button @click="handleAdminUpdateUser(u.accountId, { status: u.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })"
+                            :disabled="actionLoading"
+                            :class="u.status === 'ACTIVE' ? 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/30' : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/30'"
+                            class="px-2 py-1 rounded font-bold">
+                      {{ u.status === 'ACTIVE' ? '停用' : '啟用' }}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 5. 管理員專屬：全站活動狀態管理 -->
+        <div v-if="currentUser.role === 'ADMIN' && adminAllEvents.length > 0" class="glass-card rounded-2xl p-5 space-y-4">
+          <h3 class="text-base font-black text-white">🗂️ 管理者後台：全站活動狀態總覽 ({{ adminAllEvents.length }})</h3>
+          <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+            <div v-for="ev in adminAllEvents" :key="'adm-ev-' + ev.eventId"
+                 class="rounded-xl bg-slate-900/80 border border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                <span class="font-bold text-white">{{ ev.eventName }}</span>
+                <span class="text-slate-400 ml-2">({{ ev.startDate }} ~ {{ ev.endDate }} · 建立者：{{ ev.creatorId }})</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">{{ ev.status }}</span>
+                <button v-if="ev.status !== 'Active'" @click="handleAdminEventStatus(ev.eventId, 'Active')"
+                        class="px-2.5 py-1 rounded bg-emerald-600/25 text-emerald-300 font-bold">設為 Active</button>
+                <button v-if="ev.status === 'Active'" @click="handleAdminEventStatus(ev.eventId, 'Ended')"
+                        class="px-2.5 py-1 rounded bg-amber-600/25 text-amber-300 font-bold">標記結束</button>
+                <button v-if="ev.status !== 'Closed'" @click="handleAdminEventStatus(ev.eventId, 'Closed')"
+                        class="px-2.5 py-1 rounded bg-rose-600/25 text-rose-300 font-bold">關閉隱藏</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== Modal 1：改版更新通知 (V3.3) ==================== -->
+  <div v-if="showReleaseModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="w-full max-w-lg glass-card rounded-2xl p-6 shadow-2xl space-y-4 border-indigo-500/40">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-[11px] font-bold">RELEASE NOTES</span>
+          <h3 class="text-lg font-black text-white mt-1">{{ releaseNotesData.title }}</h3>
+        </div>
+        <span class="text-xs text-slate-400">{{ releaseNotesData.date }}</span>
+      </div>
+
+      <div class="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+        <div v-for="(item, idx) in releaseNotesData.items" :key="idx"
+             class="rounded-xl bg-slate-900/80 border border-slate-700/70 p-3.5 space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">{{ item.tag }}</span>
+            <span class="text-sm font-bold text-white">{{ item.title }}</span>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed">{{ item.desc }}</p>
+        </div>
+      </div>
+
+      <div class="pt-2 flex justify-end">
+        <button @click="dismissReleaseModal"
+                class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold shadow transition">
+          我知道了（不再自動提醒）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 2：個人資料與密碼修改 ==================== -->
+  <div v-if="showProfileModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="w-full max-w-md glass-card rounded-2xl p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-white">👤 個人資料與密碼設定</h3>
+        <button @click="showProfileModal = false" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+
+      <form @submit.prevent="handleUpdateProfile" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3 text-xs bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+          <div>
+            <span class="text-slate-400">帳號 ID：</span>
+            <span class="font-mono font-bold text-white">{{ currentUser.accountId }}</span>
+          </div>
+          <div>
+            <span class="text-slate-400">身分權限：</span>
+            <span class="font-bold text-emerald-400">{{ currentUser.role === 'ADMIN' ? '管理員' : '一般成員' }}</span>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">姓名 / 暱稱</label>
+          <input v-model.trim="profileForm.userName" type="text" required
+                 class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">部門 / 單位</label>
+            <input v-model.trim="profileForm.department" type="text"
+                   class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">預設每日目標</label>
+            <input v-model.number="profileForm.dailyGoal" type="number" min="1000" max="100000" step="500" required
+                   class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm font-bold text-emerald-400">
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button type="submit" :disabled="actionLoading"
+                  class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+            {{ actionLoading ? '更新中...' : '儲存個人資料' }}
+          </button>
+        </div>
+      </form>
+
+      <div class="border-t border-slate-700/80 pt-4 space-y-3">
+        <h4 class="text-sm font-black text-amber-300">🔐 修改登入密碼</h4>
+        <div v-if="pwdError" class="rounded-lg bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-xs text-rose-200">
+          ⚠️ {{ pwdError }}
+        </div>
+        <form @submit.prevent="handleChangeMyPassword" class="space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">目前密碼</label>
+            <input v-model="pwdForm.oldPassword" type="password" required placeholder="請輸入目前的密碼"
+                   class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">新密碼（至少 4 碼）</label>
+              <input v-model="pwdForm.newPassword" type="password" required minlength="4" placeholder="設定新密碼"
+                     class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-300 mb-1">確認新密碼</label>
+              <input v-model="pwdForm.confirmPassword" type="password" required minlength="4" placeholder="再次輸入新密碼"
+                     class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" @click="showProfileModal = false"
+                    class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">關閉</button>
+            <button type="submit" :disabled="actionLoading"
+                    class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">
+              {{ actionLoading ? '變更中...' : '確認變更密碼' }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 3：管理員重置成員密碼 ==================== -->
+  <div v-if="showResetPwdModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="w-full max-w-md glass-card rounded-2xl p-6 shadow-2xl space-y-4 border-amber-500/40">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-amber-300">🔑 重置成員密碼</h3>
+        <button @click="showResetPwdModal = false" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <p class="text-xs text-slate-300">
+        即將重置 <span class="font-bold text-white">{{ resetPwdForm.userName }}</span>（<span class="font-mono text-emerald-400">{{ resetPwdForm.accountId }}</span>）的登入密碼：
+      </p>
+      <form @submit.prevent="confirmAdminResetPassword" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">設定臨時新密碼（至少 4 碼）</label>
+          <input v-model="resetPwdForm.newPassword" type="text" required minlength="4"
+                 class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm font-mono font-bold text-amber-300">
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" @click="showResetPwdModal = false"
+                  class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">取消</button>
+          <button type="submit" :disabled="actionLoading"
+                  class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold">
+            {{ actionLoading ? '重置中...' : '確認重置密碼' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 4：刪除個人步數紀錄確認 ==================== -->
+  <div v-if="showDeleteLogModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="w-full max-w-md glass-card rounded-2xl p-6 shadow-2xl space-y-4 border-rose-500/40">
+      <h3 class="text-lg font-black text-rose-400">⚠️ 確認刪除打卡紀錄？</h3>
+      <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+        您確定要刪除 <span class="font-mono font-bold text-white">{{ deleteTargetLog.date }}</span> 的步數紀錄（<span class="font-mono font-bold text-emerald-400">{{ Number(deleteTargetLog.steps || 0).toLocaleString() }}</span> 步）嗎？
+      </p>
+      <p class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">
+        刪除後將無法復原，且此日期的步數將同步從所有已參加的活動統計中移除。
+      </p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button @click="showDeleteLogModal = false"
+                class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">取消</button>
+        <button @click="confirmDeleteLog" :disabled="actionLoading"
+                class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold">
+          {{ actionLoading ? '刪除中...' : '確認刪除' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 5：發起新活動 ==================== -->
+  <div v-if="showCreateEventModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="w-full max-w-lg glass-card rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-white">＋ 發起新健走活動</h3>
+        <button @click="showCreateEventModal = false" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <form @submit.prevent="handleCreateEvent" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">活動名稱</label>
+          <input v-model.trim="createEventForm.eventName" type="text" required placeholder="例如：12 月冬季燃脂挑戰賽"
+                 class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">活動類型</label>
+            <select v-model="createEventForm.eventType"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+              <option value="PERSONAL">個人挑戰</option>
+              <option value="TEAM">團隊分組 PK</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">活動隱私性</label>
+            <select v-model="createEventForm.visibility"
+                    class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+              <option value="PUBLIC">🌐 公開（可自由加入）</option>
+              <option value="PRIVATE">🔒 私人（由建立者加名單）</option>
+            </select>
+          </div>
+        </div>
+        <div v-if="createEventForm.eventType === 'TEAM'">
+          <label class="block text-xs font-medium text-slate-300 mb-1">分組名稱（以逗號分隔）</label>
+          <input v-model.trim="createEventForm.teamsList" type="text" placeholder="例如：紅隊, 藍隊, 綠隊"
+                 class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white">
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">開始日期</label>
+            <input v-model="createEventForm.startDate" type="date" required
+                   class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">結束日期</label>
+            <input v-model="createEventForm.endDate" type="date" required
+                   class="w-full px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-300 mb-1">每日達標步數</label>
+            <input v-model.number="createEventForm.targetSteps" type="number" min="1000" step="500" required
+                   class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1">活動備註（選填）</label>
+          <textarea v-model.trim="createEventForm.eventNote" rows="2" placeholder="輸入活動規則、獎勵說明或注意事項..."
+                    class="w-full px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white"></textarea>
+        </div>
+        <p class="text-[11px] text-slate-400">
+          一般成員送出後需經管理員審批啟用；管理員建立將直接啟用。
+        </p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" @click="showCreateEventModal = false"
+                  class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">取消</button>
+          <button type="submit" :disabled="actionLoading"
+                  class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+            {{ actionLoading ? '送出中...' : '確認建立' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 6：成員歷史明細 ==================== -->
+  <div v-if="selectedMemberHistory" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="w-full max-w-lg glass-card rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-black text-white">📊 {{ selectedMemberHistory.userName }} 的活動打卡明細</h3>
+        <button @click="selectedMemberHistory = null" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="text-xs text-slate-400">
+        組別：{{ selectedMemberHistory.teamName }} · 累積：{{ selectedMemberHistory.totalSteps.toLocaleString() }} 步 · 活動日均：{{ selectedMemberHistory.eventAvgSteps.toLocaleString() }} 步 · 達標：{{ selectedMemberHistory.achievedDays }}/{{ selectedMemberHistory.elapsedDays }} 天
+      </div>
+      <div class="max-h-72 overflow-y-auto space-y-2 pr-1">
+        <div v-if="selectedMemberHistory.logs.length === 0" class="text-center py-6 text-slate-400 text-xs">
+          尚無打卡紀錄
+        </div>
+        <div v-for="lg in selectedMemberHistory.logs" :key="lg.logId"
+             class="rounded-xl bg-slate-900/80 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between text-xs">
+          <div>
+            <span class="font-mono font-bold text-slate-200">{{ lg.date }}</span>
+            <span v-if="lg.note" class="text-slate-400 ml-2">{{ lg.note }}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <a v-if="lg.imageUrl" :href="lg.imageUrl" target="_blank" class="text-sky-400 hover:underline">截圖</a>
+            <span class="font-mono font-black text-emerald-400">{{ lg.steps.toLocaleString() }} 步</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== Modal 7：使用說明導引 ==================== -->
+  <div v-if="showGuideModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+    <div class="w-full max-w-xl glass-card rounded-2xl p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-white">📖 系統使用說明導引</h3>
+        <button @click="showGuideModal = false" class="text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div class="space-y-3 text-xs sm:text-sm text-slate-300 max-h-[65vh] overflow-y-auto pr-1 leading-relaxed">
+        <div class="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
+          <div class="font-bold text-emerald-400 mb-1">1. 帳號登入、改密與忘記密碼</div>
+          <p>系統已取消 Email 格式帳號。新註冊請勿含 <span class="font-mono">@</span> 符號；舊有 Email 帳號登入時輸入 <span class="font-mono">@</span> 前方文字即可。登入後可點擊右上角「👤 個人設定」修改暱稱、部門或密碼；若忘記密碼請聯繫管理員於後台協助重置。</p>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
+          <div class="font-bold text-emerald-400 mb-1">2. 活動切換與加入</div>
+          <p>左上角下拉選單依序顯示「已參加」、「未參加」與「結束 10 天內」的活動。公開活動可直接加入；私人活動由建立者或管理員加入名單。</p>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
+          <div class="font-bold text-emerald-400 mb-1">3. 每日共享步數打卡</div>
+          <p>每天只需於「步數打卡」上傳一次步數（選填截圖與備註），系統會自動將該日步數套用至您已參加的所有活動，送出後將自動跳回排行榜。</p>
+        </div>
+        <div class="rounded-xl bg-slate-900/80 p-3.5 border border-slate-800">
+          <div class="font-bold text-emerald-400 mb-1">4. 刪除錯植紀錄</div>
+          <p>為維持比賽公平性，已關閉自行修改歷史步數功能。若填寫錯誤，請於「步數打卡」右側紀錄列表刪除該筆資料後重新上傳。</p>
+        </div>
+      </div>
+      <div class="flex justify-end">
+        <button @click="showGuideModal = false" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">關閉</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const { createApp } = Vue;
+
+createApp({
+  data() {
+    return {
+      isLoggedIn: false,
+      authMode: 'login',
+      authLoading: false,
+      authError: '',
+      loginForm: { accountId: '', password: '' },
+      registerForm: { accountId: '', userName: '', department: '', password: '', dailyGoal: 8000 },
+      authPayload: { accountId: '', password: '' },
+
+      currentAppVersion: 'V3.3',
+      releaseNotesData: { version: 'V3.3', title: '系統改版更新通知 (V3.3)', date: '', items: [] },
+      showReleaseModal: false,
+      showGuideModal: false,
+      showProfileModal: false,
+      profileForm: { userName: '', department: '', dailyGoal: 8000 },
+      pwdForm: { oldPassword: '', newPassword: '', confirmPassword: '' },
+      pwdError: '',
+
+      showResetPwdModal: false,
+      resetPwdForm: { accountId: '', userName: '', newPassword: '123456' },
+
+      loadingData: false,
+      actionLoading: false,
+      submittingSteps: false,
+      globalNotice: { type: 'info', text: '' },
+      checkinError: '',
+
+      activeTab: 'leaderboard',
+      leaderboardFilter: 'all',
+      snapshotDateFilter: '',
+      selectedEventId: '',
+      joinTeamChoice: '',
+      userSearchQuery: '',
+
+      todayStr: '',
+      currentUser: {},
+      events: [],
+      pendingEvents: [],
+      adminAllEvents: [],
+      activeEvent: null,
+      activeEventRoster: [],
+      eventSummary: null,
+      memberLeaderboard: [],
+      teamLeaderboard: [],
+      dailySnapshot: [],
+      myAllStepLogs: [],
+      myTodayRecord: null,
+      allUsers: [],
+
+      checkinForm: {
+        recordDate: '',
+        steps: '',
+        note: '',
+        imageBase64: '',
+        imageMimeType: '',
+        previewUrl: ''
+      },
+
+      showDeleteLogModal: false,
+      deleteTargetLog: {},
+
+      showCreateEventModal: false,
+      createEventForm: {
+        eventName: '',
+        eventType: 'PERSONAL',
+        visibility: 'PUBLIC',
+        teamsList: '',
+        startDate: '',
+        endDate: '',
+        targetSteps: 10000,
+        eventNote: ''
+      },
+
+      editEventForm: {
+        eventName: '',
+        targetSteps: 10000,
+        eventNote: ''
+      },
+
+      rosterForm: { accountId: '', teamName: '個人' },
+      selectedMemberHistory: null
+    };
+  },
+  computed: {
+    filteredLeaderboard() {
+      if (this.leaderboardFilter === 'achieved') {
+        return this.memberLeaderboard.filter(m => m.todayAchieved);
+      }
+      if (this.leaderboardFilter === 'pending') {
+        return this.memberLeaderboard.filter(m => !m.todayAchieved);
+      }
+      return this.memberLeaderboard;
+    },
+    filteredSnapshots() {
+      if (!this.snapshotDateFilter) return this.dailySnapshot;
+      return this.dailySnapshot.filter(d => d.date === this.snapshotDateFilter);
+    },
+    filteredAdminUsers() {
+      const q = String(this.userSearchQuery || '').trim().toLowerCase();
+      if (!q) return this.allUsers;
+      return this.allUsers.filter(u =>
+        u.accountId.toLowerCase().includes(q) ||
+        u.userName.toLowerCase().includes(q) ||
+        u.department.toLowerCase().includes(q)
+      );
+    },
+    canManageActiveRoster() {
+      if (!this.activeEvent || !this.currentUser.accountId) return false;
+      if (this.currentUser.role === 'ADMIN') return true;
+      return (this.activeEvent.creatorId || '').toLowerCase() === this.currentUser.accountId.toLowerCase();
+    }
+  },
+  methods: {
+    showNotice(text, type = 'info') {
+      this.globalNotice = { text, type };
+    },
+    handleLogin() {
+      this.authError = '';
+      this.authLoading = true;
+      const cleanAccount = String(this.loginForm.accountId || '').trim().split('@')[0];
+      const payload = { accountId: cleanAccount, password: this.loginForm.password };
+
+      google.script.run
+        .withSuccessHandler(res => {
+          this.authLoading = false;
+          if (!res || !res.success) {
+            this.authError = (res && res.error) ? res.error : '登入失敗，請稍後再試。';
+            return;
+          }
+          this.authPayload = payload;
+          this.currentUser = res.user;
+          this.isLoggedIn = true;
+          this.loadDashboard('');
+        })
+        .withFailureHandler(err => {
+          this.authLoading = false;
+          this.authError = '連線失敗：' + (err.message || err);
+        })
+        .loginUser(payload.accountId, payload.password);
+    },
+    handleRegister() {
+      this.authError = '';
+      if (String(this.registerForm.accountId || '').includes('@')) {
+        this.authError = '帳號請勿使用 Email 格式（勿含 @ 符號）。';
+        return;
+      }
+      this.authLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.authLoading = false;
+          if (!res || !res.success) {
+            this.authError = (res && res.error) ? res.error : '註冊失敗。';
+            return;
+          }
+          this.authPayload = {
+            accountId: res.user.accountId,
+            password: this.registerForm.password
+          };
+          this.currentUser = res.user;
+          this.isLoggedIn = true;
+          this.loadDashboard('');
+        })
+        .withFailureHandler(err => {
+          this.authLoading = false;
+          this.authError = '連線失敗：' + (err.message || err);
+        })
+        .registerUser(this.registerForm);
+    },
+    logout() {
+      this.isLoggedIn = false;
+      this.authPayload = { accountId: '', password: '' };
+      this.loginForm.password = '';
+      this.activeEvent = null;
+      this.events = [];
+      this.globalNotice = { type: 'info', text: '' };
+    },
+    loadDashboard(evId) {
+      this.loadingData = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.loadingData = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '無法讀取資料', 'error');
+            return;
+          }
+          this.todayStr = res.todayStr;
+          this.currentAppVersion = res.currentAppVersion || 'V3.3';
+          if (res.releaseNotes) this.releaseNotesData = res.releaseNotes;
+          if (res.unreadReleaseNote) {
+            this.releaseNotesData = res.unreadReleaseNote;
+            this.showReleaseModal = true;
+          }
+
+          this.currentUser = res.currentUser;
+          this.events = res.events || [];
+          this.pendingEvents = res.pendingEvents || [];
+          this.adminAllEvents = res.adminAllEvents || [];
+          this.activeEvent = res.activeEvent || null;
+          this.selectedEventId = this.activeEvent ? this.activeEvent.eventId : '';
+          this.activeEventRoster = res.activeEventRoster || [];
+          this.eventSummary = res.eventSummary || null;
+          this.memberLeaderboard = res.memberLeaderboard || [];
+          this.teamLeaderboard = res.teamLeaderboard || [];
+          this.dailySnapshot = res.dailySnapshot || [];
+          this.myAllStepLogs = res.myAllStepLogs || [];
+          this.myTodayRecord = res.myTodayRecord || null;
+          this.allUsers = res.allUsers || [];
+
+          if (this.activeEvent) {
+            this.editEventForm = {
+              eventName: this.activeEvent.eventName,
+              targetSteps: this.activeEvent.targetSteps,
+              eventNote: this.activeEvent.eventNote || ''
+            };
+          }
+
+          if (!this.checkinForm.recordDate) {
+            this.checkinForm.recordDate = this.todayStr;
+          }
+          if (this.activeEvent && this.activeEvent.teamsList && this.activeEvent.teamsList.length > 0) {
+            this.joinTeamChoice = this.activeEvent.teamsList[0];
+          } else {
+            this.joinTeamChoice = '個人';
+          }
+        })
+        .withFailureHandler(err => {
+          this.loadingData = false;
+          this.showNotice('系統連線異常：' + (err.message || err), 'error');
+        })
+        .getDashboardData(this.authPayload, evId || '');
+    },
+    dismissReleaseModal() {
+      this.showReleaseModal = false;
+      google.script.run.markReleaseNoteRead(this.authPayload);
+    },
+    openProfileModal() {
+      this.profileForm = {
+        userName: this.currentUser.userName || '',
+        department: this.currentUser.department || '',
+        dailyGoal: this.currentUser.dailyGoal || 8000
+      };
+      this.pwdForm = { oldPassword: '', newPassword: '', confirmPassword: '' };
+      this.pwdError = '';
+      this.showProfileModal = true;
+    },
+    handleUpdateProfile() {
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '更新個人資料失敗', 'error');
+            return;
+          }
+          this.showProfileModal = false;
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(this.selectedEventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('更新個人資料失敗：' + (err.message || err), 'error');
+        })
+        .updateMyProfile(this.authPayload, this.profileForm.dailyGoal, this.profileForm.userName, this.profileForm.department);
+    },
+    handleChangeMyPassword() {
+      this.pwdError = '';
+      if (this.pwdForm.newPassword.length < 4) {
+        this.pwdError = '新密碼長度至少需 4 個字元。';
+        return;
+      }
+      if (this.pwdForm.newPassword !== this.pwdForm.confirmPassword) {
+        this.pwdError = '兩次輸入的新密碼不一致。';
+        return;
+      }
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.pwdError = (res && res.error) ? res.error : '修改密碼失敗';
+            return;
+          }
+          this.authPayload.password = this.pwdForm.newPassword;
+          this.showProfileModal = false;
+          this.showNotice(res.message, 'info');
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.pwdError = '修改密碼連線失敗：' + (err.message || err);
+        })
+        .changeMyPassword(this.authPayload, this.pwdForm.oldPassword, this.pwdForm.newPassword);
+    },
+    openResetPwdModal(user) {
+      this.resetPwdForm = {
+        accountId: user.accountId,
+        userName: user.userName,
+        newPassword: '123456'
+      };
+      this.showResetPwdModal = true;
+    },
+    confirmAdminResetPassword() {
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '重置密碼失敗', 'error');
+            return;
+          }
+          this.showResetPwdModal = false;
+          this.showNotice(res.message, 'info');
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('重置密碼失敗：' + (err.message || err), 'error');
+        })
+        .adminResetPassword(this.authPayload, this.resetPwdForm.accountId, this.resetPwdForm.newPassword);
+    },
+    handleJoinActiveEvent() {
+      if (!this.activeEvent) return;
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '加入失敗', 'error');
+            return;
+          }
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(this.activeEvent.eventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('加入失敗：' + (err.message || err), 'error');
+        })
+        .joinEvent(this.authPayload, this.activeEvent.eventId, this.joinTeamChoice);
+    },
+    handleFileChange(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1024;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxW) {
+            h = Math.round((h * maxW) / w);
+            w = maxW;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+          this.checkinForm.previewUrl = dataUrl;
+          this.checkinForm.imageBase64 = dataUrl.split(',')[1];
+          this.checkinForm.imageMimeType = 'image/jpeg';
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    },
+    clearCheckinImage() {
+      this.checkinForm.previewUrl = '';
+      this.checkinForm.imageBase64 = '';
+      this.checkinForm.imageMimeType = '';
+    },
+    handleSubmitSteps() {
+      this.checkinError = '';
+      this.submittingSteps = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.submittingSteps = false;
+          if (!res || !res.success) {
+            this.checkinError = (res && res.error) ? res.error : '上傳失敗';
+            return;
+          }
+          this.showNotice(res.message, 'info');
+          this.checkinForm.steps = '';
+          this.checkinForm.note = '';
+          this.clearCheckinImage();
+          this.activeTab = 'leaderboard';
+          this.loadDashboard(this.selectedEventId);
+        })
+        .withFailureHandler(err => {
+          this.submittingSteps = false;
+          this.checkinError = '上傳連線異常：' + (err.message || err);
+        })
+        .submitStepRecord(this.authPayload, {
+          recordDate: this.checkinForm.recordDate,
+          steps: this.checkinForm.steps,
+          note: this.checkinForm.note,
+          imageBase64: this.checkinForm.imageBase64,
+          imageMimeType: this.checkinForm.imageMimeType
+        });
+    },
+    openDeleteLogModal(log) {
+      this.deleteTargetLog = log;
+      this.showDeleteLogModal = true;
+    },
+    confirmDeleteLog() {
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '刪除失敗', 'error');
+            return;
+          }
+          this.showDeleteLogModal = false;
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(this.selectedEventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('刪除失敗：' + (err.message || err), 'error');
+        })
+        .manageMyStepLog(this.authPayload, 'DELETE', this.deleteTargetLog.logId);
+    },
+    openCreateEventModal() {
+      this.createEventForm = {
+        eventName: '',
+        eventType: 'PERSONAL',
+        visibility: 'PUBLIC',
+        teamsList: '',
+        startDate: this.todayStr,
+        endDate: this.todayStr,
+        targetSteps: 10000,
+        eventNote: ''
+      };
+      this.showCreateEventModal = true;
+    },
+    handleCreateEvent() {
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '建立活動失敗', 'error');
+            return;
+          }
+          this.showCreateEventModal = false;
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(res.status === 'Active' ? res.eventId : this.selectedEventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('建立活動失敗：' + (err.message || err), 'error');
+        })
+        .createUserEvent(this.authPayload, this.createEventForm);
+    },
+    handleUpdateEventDetails() {
+      if (!this.activeEvent) return;
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '儲存活動設定失敗', 'error');
+            return;
+          }
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(this.activeEvent.eventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('儲存活動設定失敗：' + (err.message || err), 'error');
+        })
+        .updateEventDetails(this.authPayload, this.activeEvent.eventId, this.editEventForm);
+    },
+    handleApproveEvent(eventId, action) {
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '審批失敗', 'error');
+            return;
+          }
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(this.selectedEventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('審批失敗：' + (err.message || err), 'error');
+        })
+        .adminApproveEvent(this.authPayload, eventId, action);
+    },
+    handleAddRosterMember() {
+      if (!this.activeEvent || !this.rosterForm.accountId) return;
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '調整失敗', 'error');
+            return;
+          }
+          this.showNotice(res.message, 'info');
+          this.rosterForm.accountId = '';
+          this.loadDashboard(this.activeEvent.eventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('調整失敗：' + (err.message || err), 'error');
+        })
+        .manageEventMembers(this.authPayload, this.activeEvent.eventId, 'ADD', this.rosterForm.accountId, this.rosterForm.teamName);
+    },
+    handleRemoveRosterMember(targetAccountId) {
+      if (!this.activeEvent) return;
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '移除失敗', 'error');
+            return;
+          }
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(this.activeEvent.eventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('移除失敗：' + (err.message || err), 'error');
+        })
+        .manageEventMembers(this.authPayload, this.activeEvent.eventId, 'REMOVE', targetAccountId, '');
+    },
+    handleAdminUpdateUser(targetAccountId, updates) {
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '更新帳號失敗', 'error');
+            return;
+          }
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(this.selectedEventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('更新帳號失敗：' + (err.message || err), 'error');
+        })
+        .adminUpdateUser(this.authPayload, targetAccountId, updates);
+    },
+    handleAdminEventStatus(eventId, newStatus) {
+      this.actionLoading = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          this.actionLoading = false;
+          if (!res || !res.success) {
+            this.showNotice((res && res.error) ? res.error : '變更活動狀態失敗', 'error');
+            return;
+          }
+          this.showNotice(res.message, 'info');
+          this.loadDashboard(this.selectedEventId);
+        })
+        .withFailureHandler(err => {
+          this.actionLoading = false;
+          this.showNotice('變更活動狀態失敗：' + (err.message || err), 'error');
+        })
+        .adminUpdateEventStatus(this.authPayload, eventId, newStatus);
+    },
+    openMemberHistory(member) {
+      this.selectedMemberHistory = member;
+    }
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
